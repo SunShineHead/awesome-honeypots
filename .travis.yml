@@ -1,9 +1,111 @@
-language: ruby
-rvm:
-    - 2.2
-before_script:
-    - gem install awesome_bot
-script:
-    - awesome_bot README.md --white-list https://github.com/sindresorhus/awesome,http://hpfriends.honeycloud.net/#/home,https://malwr.com/
-    - awesome_bot README_CN.md --white-list https://github.com/sindresorhus/awesome,http://hpfriends.honeycloud.net/#/home,https://malwr.com/
-    
+# Honeypot Log Importer
+
+Imports honeypot events from `events.jsonl` into a SQLite database (`honey.db`) for querying and analysis. Safe to run repeatedly: duplicate events are skipped.
+
+## Features
+
+- Reads JSON Lines (one event per line)
+- Deduplicates using a hash of each raw line, so re-runs never create duplicates
+- Skips malformed or non-object lines and reports them
+- Single commit per import for fast bulk loading
+- Indexes on `ip`, `timestamp` and `type`
+- No dependencies beyond the Python standard library
+
+## Requirements
+
+- Python 3.8+
+
+## Usage
+
+```bash
+# Defaults: events.jsonl -> honey.db
+python3 db.py
+
+# Custom paths
+python3 db.py path/to/events.jsonl path/to/honey.db
+```
+
+Example output:
+
+```
+[*] Import complete — inserted: 1520 | already present: 300 | malformed: 2
+```
+
+## Input format
+
+Each line of `events.jsonl` is a JSON object. Recognized fields:
+
+| Field | Description |
+|-------|-------------|
+| `timestamp` | Event time |
+| `type` | Event type |
+| `ip` | Source IP address |
+| `source_port` | Source port |
+| `username` | Attempted username |
+| `password` | Attempted password |
+| `client_version` | Client software banner |
+| `attempt_n` | Attempt number in the session |
+| `error` / `unexpected_error` | Error message (`error` takes priority) |
+
+Missing fields are stored as `NULL`.
+
+## Database schema
+
+Table `logs`:
+
+| Column | Type |
+|--------|------|
+| `id` | INTEGER PRIMARY KEY AUTOINCREMENT |
+| `timestamp` | TEXT |
+| `type` | TEXT |
+| `ip` | TEXT |
+| `source_port` | INTEGER |
+| `username` | TEXT |
+| `password` | TEXT |
+| `client_version` | TEXT |
+| `attempt_n` | INTEGER |
+| `error` | TEXT |
+| `event_hash` | TEXT UNIQUE |
+
+## Example queries
+
+```bash
+sqlite3 honey.db
+```
+
+```sql
+-- Top attacking IPs
+SELECT ip, COUNT(*) AS attempts
+FROM logs GROUP BY ip ORDER BY attempts DESC LIMIT 10;
+
+-- Most tried usernames
+SELECT username, COUNT(*) AS n
+FROM logs GROUP BY username ORDER BY n DESC LIMIT 10;
+
+-- Most tried passwords
+SELECT password, COUNT(*) AS n
+FROM logs GROUP BY password ORDER BY n DESC LIMIT 10;
+
+-- Events per day
+SELECT substr(timestamp, 1, 10) AS day, COUNT(*) AS n
+FROM logs GROUP BY day ORDER BY day;
+```
+
+## How deduplication works
+
+Each line's MD5 hash is stored in `event_hash` (`UNIQUE`) and inserted with `INSERT OR IGNORE`. An identical line is skipped on re-import. MD5 is used only as a fingerprint, not for security.
+
+Limitation: the hash is of the raw text, so the same event with different whitespace or key order counts as a new event. This is fine if your logger writes consistently.
+
+## Security notes
+
+- `honey.db` contains captured plaintext credentials and attacker IPs. Keep it out of version control (add `*.db` and `events.jsonl` to `.gitignore`) and restrict file permissions.
+- Treat all logged values as untrusted input when displaying or processing them.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---------|-----|
+| `Log file not found` | Run from the directory containing `events.jsonl`, or pass the path as the first argument |
+| `malformed` count is non-zero | Check the printed lines. A half-written last line is imported on the next run |
+| Duplicate-looking rows | Raw lines differ slightly (whitespace or key order) |
