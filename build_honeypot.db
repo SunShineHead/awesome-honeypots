@@ -1,0 +1,77 @@
+mkdir -p /home/claude/work /mnt/user-data/outputs && cd /home/claude/work && cat > events.jsonl << 'EOF'
+{"timestamp": "2026-11-28T08:01:12Z", "type": "connection", "ip": "203.0.113.5", "source_port": 51432, "client_version": "SSH-2.0-libssh_0.9.6"}
+{"timestamp": "2026-11-28T08:01:13Z", "type": "auth_attempt", "ip": "203.0.113.5", "source_port": 51432, "username": "root", "password": "123456", "client_version": "SSH-2.0-libssh_0.9.6", "attempt_n": 1}
+{"timestamp": "2026-11-28T08:01:15Z", "type": "auth_attempt", "ip": "203.0.113.5", "source_port": 51432, "username": "root", "password": "admin", "client_version": "SSH-2.0-libssh_0.9.6", "attempt_n": 2}
+{"timestamp": "2026-11-28T08:01:18Z", "type": "auth_attempt", "ip": "203.0.113.5", "source_port": 51432, "username": "admin", "password": "password", "client_version": "SSH-2.0-libssh_0.9.6", "attempt_n": 3}
+{"timestamp": "2026-11-28T09:14:40Z", "type": "connection", "ip": "198.51.100.23", "source_port": 40118, "client_version": "SSH-2.0-OpenSSH_8.9p1"}
+{"timestamp": "2026-11-28T09:14:42Z", "type": "auth_attempt", "ip": "198.51.100.23", "source_port": 40118, "username": "ubuntu", "password": "ubuntu", "client_version": "SSH-2.0-OpenSSH_8.9p1", "attempt_n": 1}
+{"timestamp": "2026-11-28T09:14:44Z", "type": "error", "ip": "198.51.100.23", "source_port": 40118, "error": "Connection reset by peer"}
+{"timestamp": "2026-11-28T10:30:02Z", "type": "connection", "ip": "192.0.2.77", "source_port": 60001, "client_version": "SSH-2.0-Go"}
+{"timestamp": "2026-11-28T10:30:03Z", "type": "auth_attempt", "ip": "192.0.2.77", "source_port": 60001, "username": "pi", "password": "raspberry", "client_version": "SSH-2.0-Go", "attempt_n": 1}
+{"timestamp": "2026-11-28T10:30:05Z", "type": "unexpected_error", "ip": "192.0.2.77", "source_port": 60001, "unexpected_error": "Bad packet length 1349676916"}
+{"timestamp": "2026-11-28T08:01:13Z", "type": "auth_attempt", "ip": "203.0.113.5", "source_port": 51432, "username": "root", "password": "123456", "client_version": "SSH-2.0-libssh_0.9.6", "attempt_n": 1}
+EOF
+cat > db.py << 'EOF'
+import hashlib, json, os, sqlite3, sys
+
+LOG_FILE = "events.jsonl"
+DB_FILE = "honey.db"
+
+def create_db(con):
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT, type TEXT, ip TEXT, source_port INTEGER,
+            username TEXT, password TEXT, client_version TEXT,
+            attempt_n INTEGER, error TEXT, event_hash TEXT UNIQUE
+        )""")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_logs_ip ON logs(ip)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON logs(timestamp)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_logs_type ON logs(type)")
+    con.commit()
+
+def insert_event(con, event, raw_line):
+    h = hashlib.md5(raw_line.encode("utf-8")).hexdigest()
+    cur = con.execute("""
+        INSERT OR IGNORE INTO logs (timestamp, type, ip, source_port, username,
+            password, client_version, attempt_n, error, event_hash)
+        VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (event.get("timestamp"), event.get("type"), event.get("ip"),
+         event.get("source_port"), event.get("username"), event.get("password"),
+         event.get("client_version"), event.get("attempt_n"),
+         event.get("error") or event.get("unexpected_error"), h))
+    return cur.rowcount == 1
+
+def import_logs(con, log_file):
+    ins = skip = bad = 0
+    with open(log_file, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                bad += 1; continue
+            if not isinstance(ev, dict):
+                bad += 1; continue
+            if insert_event(con, ev, line): ins += 1
+            else: skip += 1
+    con.commit()
+    print(f"[*] Import complete — inserted: {ins} | already present: {skip} | malformed: {bad}")
+
+if __name__ == "__main__":
+    lf = sys.argv[1] if len(sys.argv) > 1 else LOG_FILE
+    df = sys.argv[2] if len(sys.argv) > 2 else DB_FILE
+    con = sqlite3.connect(df)
+    :
+        create_db(con); import_logs(con, lf)
+    finally:
+        con.close()
+EOF
+python3 db.py && python3 db.py && sqlite3 honey.db "SELECT ip, COUNT(*) FROM logs GROUP BY ip;" 2>/dev/null || python3 -c "
+import sqlite3;c=sqlite3.connect('honey.db');print(c.execute('SELECT ip,COUNT(*) FROM logs GROUP BY ip').fetchall());print(c.execute('SELECT error FROM logs WHERE error IS NOT NULL').fetchall())"
+cp honey.db /mnt/user-data/outputs/honey.db
+
+{"returncode":0,"stdout":"[*] Import complete — inserted: 10 | already present: 1 | malformed: 0\n[*] Import complete — inserted: 0 | already present: 11 | malformed: 0\n[('192.0.2.77', 3), ('198.51.100.23', 3), ('203.0.113.5', 4)]\n[('Connection reset by peer',), ('Bad packet length 1349676916',)]\n","stderr":""}
+
