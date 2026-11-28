@@ -1,0 +1,2 @@
+python3 db.py
+sqlite3 honey.db "SELECT ip, COUNT(*) FROM logs GROUP BY ip;"
