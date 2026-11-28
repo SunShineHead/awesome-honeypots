@@ -1,0 +1,11 @@
+{"timestamp": "2026-11-28T08:01:12Z", "type": "connection", "ip": "203.0.113.5", "source_port": 51432, "client_version": "SSH-2.0-libssh_0.9.6"}
+{"timestamp": "2026-11-28T08:01:13Z", "type": "auth_attempt", "ip": "203.0.113.5", "source_port": 51432, "username": "root", "password": "123456", "client_version": "SSH-2.0-libssh_0.9.6", "attempt_n": 1}
+{"timestamp": "2026-11-28T08:01:15Z", "type": "auth_attempt", "ip": "203.0.113.5", "source_port": 51432, "username": "root", "password": "admin", "client_version": "SSH-2.0-libssh_0.9.6", "attempt_n": 2}
+{"timestamp": "2026-11-28T08:01:18Z", "type": "auth_attempt", "ip": "203.0.113.5", "source_port": 51432, "username": "admin", "password": "password", "client_version": "SSH-2.0-libssh_0.9.6", "attempt_n": 3}
+{"timestamp": "2026-11-28T09:14:40Z", "type": "connection", "ip": "198.51.100.23", "source_port": 40118, "client_version": "SSH-2.0-OpenSSH_8.9p1"}
+{"timestamp": "2026-11-28T09:14:42Z", "type": "auth_attempt", "ip": "198.51.100.23", "source_port": 40118, "username": "ubuntu", "password": "ubuntu", "client_version": "SSH-2.0-OpenSSH_8.9p1", "attempt_n": 1}
+{"timestamp": "2026-11-28T09:14:44Z", "type": "error", "ip": "198.51.100.23", "source_port": 40118, "error": "Connection reset by peer"}
+{"timestamp": "2026-11-28T10:30:02Z", "type": "connection", "ip": "192.0.2.77", "source_port": 60001, "client_version": "SSH-2.0-Go"}
+{"timestamp": "2026-11-28T10:30:03Z", "type": "auth_attempt", "ip": "192.0.2.77", "source_port": 60001, "username": "pi", "password": "raspberry", "client_version": "SSH-2.0-Go", "attempt_n": 1}
+{"timestamp": "2026-11-28T10:30:05Z", "type": "unexpected_error", "ip": "192.0.2.77", "source_port": 60001, "unexpected_error": "Bad packet length 1349676916"}
+{"timestamp": "2026-11-28T08:01:13Z", "type": "auth_attempt", "ip": "203.0.113.5", "source_port": 51432, "username": "root", "password": "123456", "client_version": "SSH-2.0-libssh_0.9.6", "attempt_n": 1}
